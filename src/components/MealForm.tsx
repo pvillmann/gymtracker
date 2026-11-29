@@ -7,11 +7,15 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { ErrorMessage, Field, Input } from "@/components/ui";
 import type { FormState } from "@/lib/result";
 
-/** Von Hand eintragen. Nach dem Speichern leer – für die nächste Mahlzeit. */
-export function MealForm() {
+/**
+ * Von Hand eintragen. Nach dem Speichern leer – für die nächste Mahlzeit.
+ * `day` (2026-11-27): auf einen früheren Tag nachtragen (#78).
+ */
+export function MealForm({ day }: { day?: string }) {
   const [state, formAction] = useActionState<FormState, FormData>(addMealAction, {});
   return (
     <form action={formAction} className="space-y-3">
+      {day ? <input type="hidden" name="day" value={day} /> : null}
       <Field label="Was">
         <Input name="description" required maxLength={300} placeholder="z. B. Skyr mit Beeren, 250 g" />
       </Field>
