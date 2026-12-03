@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { deleteMealAction } from "@/actions/nutrition";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 import { MealForm } from "@/components/MealForm";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { dayLabel, dayParam, parseDay, shiftDay } from "@/lib/days";
 import { formatKg } from "@/lib/format";
 import { goalsOverview } from "@/lib/services/goals";
-import { averageOfLogged, dailyTotals, listMeals, startOfDay } from "@/lib/services/nutrition";
+import { averageOfLogged, dailyTotals, listMeals, startOfDay, sumDay } from "@/lib/services/nutrition";
 
 export const metadata: Metadata = { title: "Ernährung · GymTracker" };
 
@@ -16,32 +18,53 @@ const time = (unix: number) =>
   new Date(unix * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
 /**
- * Ernährung, Etappe 1 (Issue #60): eintragen – meist per Foto im Claude-Chat
- * über MCP –, Tagessumme und Schnitt. Ziele und Rückmeldung folgen.
+ * Ernährung (Issue #60): eintragen – meist per Foto im Claude-Chat über MCP –,
+ * Tagessumme gegen Ziel und Schnitt. Frühere Tage über `?tag=2026-11-27` (#78).
  */
-export default async function NutritionPage() {
+export default async function NutritionPage({ searchParams }: { searchParams: Promise<{ tag?: string }> }) {
   const user = await requireUser();
+  const { tag } = await searchParams;
   // Server-Komponente: wird pro Anfrage gerendert, die Uhrzeit ist gewollt.
   const now = new Date();
   const today = startOfDay(now);
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const day = parseDay(tag, now);
+  const isToday = day === today;
   const [meals, totals, goals] = await Promise.all([
-    listMeals(user.id, today, startOfDay(tomorrow)),
+    listMeals(user.id, day, shiftDay(day, 1)),
     dailyTotals(user.id, 8, now),
     goalsOverview(user, now),
   ]);
-  const todayTotal = totals.at(-1)!;
+  const dayTotal = sumDay(day, meals);
   const average = averageOfLogged(totals);
+  const label = dayLabel(day, now);
+  const href = (start: number) => (start === today ? "/ernaehrung" : `/ernaehrung?tag=${dayParam(start)}`);
 
   return (
     <>
       <PageHeader title="Ernährung" subtitle="Foto in den Claude-Chat – oder hier von Hand." />
 
+      <nav aria-label="Tag wählen" className="mb-3 flex items-center justify-between gap-2">
+        <Link href={href(shiftDay(day, -1))} className="rounded-xl px-3 py-2 text-sm font-medium text-accent hover:bg-surface-2">
+          ‹ Vortag
+        </Link>
+        <p className="text-sm font-semibold" aria-live="polite">
+          {label}
+        </p>
+        {isToday ? (
+          <span className="px-3 py-2 text-sm text-transparent select-none" aria-hidden="true">
+            Folgetag ›
+          </span>
+        ) : (
+          <Link href={href(shiftDay(day, 1))} className="rounded-xl px-3 py-2 text-sm font-medium text-accent hover:bg-surface-2">
+            Folgetag ›
+          </Link>
+        )}
+      </nav>
+
       <Card className="mb-4 space-y-4">
         <Progress
-          label="kcal heute"
-          value={todayTotal.kcal}
+          label={isToday ? "kcal heute" : "kcal"}
+          value={dayTotal.kcal}
           target={goals.calorieTarget}
           unit=""
           missing={
@@ -55,8 +78,8 @@ export default async function NutritionPage() {
           }
         />
         <Progress
-          label="Eiweiß heute"
-          value={todayTotal.proteinG}
+          label={isToday ? "Eiweiß heute" : "Eiweiß"}
+          value={dayTotal.proteinG}
           target={goals.protein.target}
           unit=" g"
           missing={null}
@@ -78,11 +101,19 @@ export default async function NutritionPage() {
 
       <section className="mb-4">
         {/* Überschrift nur über einer Liste – über dem leeren Zustand sagt sie nichts. */}
-        {meals.length > 0 ? <h2 className="mb-2 px-1 text-sm font-semibold text-muted">Mahlzeiten heute</h2> : null}
+        {meals.length > 0 ? (
+          <h2 className="mb-2 px-1 text-sm font-semibold text-muted">
+            {isToday ? "Mahlzeiten heute" : `Mahlzeiten ${label === "Gestern" ? "gestern" : `am ${label}`}`}
+          </h2>
+        ) : null}
         {meals.length === 0 ? (
           <EmptyState
-            title="Noch nichts eingetragen"
-            description="Schick Claude im Chat ein Foto deiner Mahlzeit oder trag sie unten von Hand ein."
+            title={isToday ? "Noch nichts eingetragen" : "An diesem Tag ist nichts eingetragen"}
+            description={
+              isToday
+                ? "Schick Claude im Chat ein Foto deiner Mahlzeit oder trag sie unten von Hand ein."
+                : "Unten lässt sich etwas nachtragen."
+            }
           />
         ) : (
           <Card className="divide-y divide-line p-0">
@@ -109,11 +140,38 @@ export default async function NutritionPage() {
       </section>
 
       <details className="mb-6 rounded-2xl border border-line bg-surface p-4 text-sm">
-        <summary className="cursor-pointer font-bold select-none">Von Hand eintragen</summary>
+        <summary className="cursor-pointer font-bold select-none">
+          {isToday ? "Von Hand eintragen" : `Für ${label === "Gestern" ? "gestern" : label} nachtragen`}
+        </summary>
         <div className="mt-3">
-          <MealForm />
+          {/* key: Beim Tageswechsel ein frisches Formular, nicht das alte mit Fehlermeldung. */}
+          <MealForm key={day} day={isToday ? undefined : dayParam(day)} />
         </div>
       </details>
+
+      <section className="mb-4">
+        <h2 className="mb-2 px-1 text-sm font-semibold text-muted">Letzte 7 Tage</h2>
+        <Card className="divide-y divide-line p-0">
+          {totals
+            .slice(-7)
+            .reverse()
+            .map((total) => (
+              <Link
+                key={total.day}
+                href={href(total.day)}
+                aria-current={total.day === day ? "page" : undefined}
+                className={`flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-2 ${
+                  total.day === day ? "bg-accent/10" : ""
+                }`}
+              >
+                <span className={total.day === day ? "font-semibold text-accent" : ""}>{dayLabel(total.day, now)}</span>
+                <span className="text-faint tnum">
+                  {total.meals ? `${de(total.kcal)} kcal · ${de(total.proteinG)} g Eiweiß` : "nichts eingetragen"}
+                </span>
+              </Link>
+            ))}
+        </Card>
+      </section>
 
       <p className="mb-6 px-1 text-xs text-faint">
         Schätzungen aus Fotos liegen oft 20–50 % daneben. Für den Verlauf zählt, dass gleichbleibend geschätzt wird.

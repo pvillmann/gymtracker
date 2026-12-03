@@ -10,6 +10,7 @@ import {
 } from "@/components/SettingsForms";
 import { ApiTokenManager } from "@/components/ApiTokenManager";
 import { AiSettings } from "@/components/AiSettings";
+import { AndroidSettings } from "@/components/AndroidSettings";
 import { HealthSettings } from "@/components/HealthSettings";
 import { PushSettings } from "@/components/PushSettings";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
@@ -122,6 +123,18 @@ export default async function SettingsPage() {
             endpoint={`${(process.env.APP_URL ?? "").replace(/\/$/, "")}/api/health`}
             configured={user.healthTokenHash !== null}
             importedAt={user.healthImportedAt ? formatDateTime(user.healthImportedAt) : null}
+          />
+        </Card>
+      </section>
+      <section id="android" className="mb-6 scroll-mt-20">
+        <h3 className="mb-2 px-1 text-sm font-semibold text-muted">
+          Android-App und Health Connect
+        </h3>
+        <Card>
+          <AndroidSettings
+            server={(process.env.APP_URL ?? "").replace(/\/$/, "")}
+            configured={user.syncTokenHash !== null}
+            syncedAt={user.syncedAt ? formatDateTime(user.syncedAt) : null}
           />
         </Card>
       </section>

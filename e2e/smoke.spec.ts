@@ -485,3 +485,27 @@ test("Icons: feste Pfade von Browsern liefern 200 statt 404 (#72)", async ({ req
     expect(response.headers()["content-type"], path).toMatch(/image\//);
   }
 });
+
+test("Essen: frühere Tage ansehen und nachtragen (#78)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/login");
+  await login(page, "ben@e2e.local");
+  await page.goto("/ernaehrung");
+  await page.getByRole("link", { name: "‹ Vortag" }).click();
+  await expect(page).toHaveURL(/tag=\d{4}-\d{2}-\d{2}/);
+  await expect(page.getByRole("navigation", { name: "Tag wählen" })).toContainText("Gestern");
+
+  await page.getByText("Für gestern nachtragen").click();
+  await page.getByLabel("Was").fill("Nachgetragenes Abendessen");
+  await page.getByLabel("kcal").fill("750");
+  await page.getByRole("button", { name: "Eintragen" }).click();
+  await expect(page.getByText("Nachgetragenes Abendessen")).toBeVisible();
+
+  // In der 7-Tage-Übersicht steht es bei „Gestern“, heute bleibt unberührt.
+  const week = page.locator("section", { hasText: "Letzte 7 Tage" });
+  await expect(week.getByRole("link", { name: /Gestern.*750 kcal/ })).toBeVisible();
+  await week.getByRole("link", { name: /Heute/ }).click();
+  await expect(page).toHaveURL(/\/ernaehrung$/);
+  await expect(page.getByText("Nachgetragenes Abendessen")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

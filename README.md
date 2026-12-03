@@ -17,6 +17,7 @@ ein Wochenrückblick. Ein Container, eine SQLite-Datei, keine Cloud.
 
 Mehr dazu: **[Alle Funktionen](docs/funktionen.md)** ·
 [Claude/MCP](docs/claude-mcp.md) · [Waage & Apple Health](docs/koerper.md) ·
+[Android & Health Connect](docs/android.md) ·
 [Betrieb & Sicherheit](docs/betrieb.md) · [Entwicklung](docs/entwicklung.md)
 
 ## Screenshots

@@ -88,7 +88,7 @@ export function HealthSettings({
         <a href="/wiegen" className="font-semibold text-accent">
           Wiegen
         </a>{" "}
-        – in Bluefy öffnen.
+        – auf dem iPhone in Bluefy, auf Android in Chrome öffnen.
       </p>
     </div>
   );

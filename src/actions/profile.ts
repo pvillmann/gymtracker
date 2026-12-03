@@ -21,6 +21,7 @@ import { fail, type FormState } from "@/lib/result";
 import { setAiSuggestions, setAnthropicKey } from "@/lib/services/ai-suggestions";
 import { createHealthToken, recordManualWeight, revokeHealthToken } from "@/lib/services/body-metrics";
 import { handOverCatalog } from "@/lib/services/catalog";
+import { createSyncToken, revokeSyncToken } from "@/lib/services/sync";
 import { isServiceError } from "@/lib/services/errors";
 
 const profileInput = z.object({
@@ -211,5 +212,19 @@ export async function createHealthTokenAction(): Promise<{ token: string }> {
 export async function revokeHealthTokenAction(): Promise<void> {
   const user = await requireUser();
   await revokeHealthToken(user);
+  revalidatePath("/settings");
+}
+
+/** Schlüssel für die Android-App (#80) – liest nur /api/sync. */
+export async function createSyncTokenAction(): Promise<{ token: string }> {
+  const user = await requireUser();
+  const token = await createSyncToken(user);
+  revalidatePath("/settings");
+  return { token };
+}
+
+export async function revokeSyncTokenAction(): Promise<void> {
+  const user = await requireUser();
+  await revokeSyncToken(user);
   revalidatePath("/settings");
 }
