@@ -52,6 +52,10 @@ export const users = sqliteTable(
     healthTokenHash: text("health_token_hash"),
     /** Wann zuletzt Daten aus Apple Health ankamen. */
     healthImportedAt: integer("health_imported_at"),
+    /** SHA-256 des Schlüssels der Android-App (#80): liest nur /api/sync. */
+    syncTokenHash: text("sync_token_hash"),
+    /** Wann die Android-App zuletzt abgeglichen hat. */
+    syncedAt: integer("synced_at"),
     /** null = noch nicht bestätigt. Login ist erst danach möglich. */
     emailVerifiedAt: integer("email_verified_at"),
     /**
