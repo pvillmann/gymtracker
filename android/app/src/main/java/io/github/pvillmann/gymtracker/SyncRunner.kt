@@ -2,10 +2,16 @@ package io.github.pvillmann.gymtracker
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-/** Ein Abgleich – vom Knopf und vom Hintergrund-Job genutzt. */
+/**
+ * Ein Abgleich – vom Knopf und vom Hintergrund-Job genutzt. Der Knopf ruft
+ * auf dem UI-Thread auf; der Netzabruf läuft deshalb hier selbst auf IO,
+ * sonst bricht Android mit NetworkOnMainThreadException ab (#81).
+ */
 object SyncRunner {
     sealed class Outcome(val message: String) {
         class Done(message: String) : Outcome(message)
@@ -25,7 +31,8 @@ object SyncRunner {
                     if (!writer.hasPermissions()) {
                         Outcome.Failed("Berechtigung für Health Connect fehlt.")
                     } else {
-                        val data = parseSync(fetchSync(prefs.server, prefs.token))
+                        val body = withContext(Dispatchers.IO) { fetchSync(prefs.server, prefs.token) }
+                        val data = parseSync(body)
                         val plan = planSync(data, prefs.written)
                         writer.apply(plan)
                         prefs.written = plan.written
