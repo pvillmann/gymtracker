@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 /** Abgleich im Hintergrund, alle 6 Stunden mit Netz. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = when (SyncRunner.run(applicationContext)) {
+    override suspend fun doWork(): Result = when (SyncRunner.run(applicationContext, background = true)) {
         is SyncRunner.Outcome.Done -> Result.success()
         is SyncRunner.Outcome.Retry -> Result.retry()
         is SyncRunner.Outcome.Failed -> Result.failure()

@@ -20,6 +20,8 @@ export function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
     `${training.sessions} ${training.sessions === 1 ? "Training" : "Trainings"}`,
     nutrition.avgKcal !== null ? `Ø ${de(nutrition.avgKcal)} kcal (${nutrition.loggedDays} Tage)` : null,
     body.kgPerWeek !== null ? `${body.kgPerWeek > 0 ? "+" : body.kgPerWeek < 0 ? "−" : "±"}${de(Math.abs(body.kgPerWeek), 1)} kg Trend` : null,
+    review.facts.recovery?.sleepAvgH != null ? `Ø ${de(review.facts.recovery.sleepAvgH, 1)} h Schlaf` : null,
+    ...(review.facts.recovery?.otherWorkouts ?? []).slice(0, 2).map((w) => `${w.label} ${de(w.minutes)} min`),
   ].filter(Boolean);
 
   return (

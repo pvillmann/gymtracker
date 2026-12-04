@@ -76,19 +76,21 @@ function convert(metric: BodyMetric, unit: string): ((v: number) => number) | nu
       if (u === "kcal" || u === "cal") return (v) => v;
       if (u === "kj") return (v) => v / 4.184;
       return null;
+    case "hrv_rmssd":
     case "impedance":
-      // Kommt nur von der Waage, nie aus Apple Health.
+      // Kommen nur aus Health Connect bzw. von der Waage, nie aus Apple Health.
       return null;
   }
 }
 
 /** Plausible Bereiche nach der Umrechnung – alles andere ist ein Messfehler. */
-const RANGE: Record<BodyMetric, [number, number]> = {
+export const RANGE: Record<BodyMetric, [number, number]> = {
   weight: [20, 400],
   body_fat: [2, 75],
   lean_mass: [10, 300],
   resting_hr: [20, 200],
   hrv: [1, 400],
+  hrv_rmssd: [1, 400],
   sleep: [0, 24],
   steps: [0, 200_000],
   active_energy: [0, 20_000],

@@ -7,11 +7,51 @@ Handy. Andere Apps wie Google Health oder Samsung Health sehen sie dann. Nach
 Health Connect können nur Apps auf dem Gerät schreiben, einen Server-Zugang
 dafür gibt es nicht. Deshalb braucht es die App (#80).
 
-**Stand (Phase 1):** Die App gleicht Gewichte ab, und zwar nur die Messungen
-der Waage über `/wiegen`. Werte aus Apple Health, Feelfit oder von Hand gehen
-nicht mit, weil Google nur selbst erzeugte Daten erlaubt. Trainings und Essen
-folgen. Danach öffnet die App GymTracker selbst, als Trusted Web Activity in
-Chrome, damit die Waage per Bluetooth weiter funktioniert.
+**Stand:** Die App schreibt nach Health Connect:
+
+| GymTracker | Health Connect |
+| --- | --- |
+| Messung der Waage über `/wiegen` | Gewicht (automatisch gemessen, Gerät Waage) |
+| Mahlzeit | Ernährung: kcal, Eiweiß, Kohlenhydrate, Fett, Name |
+| abgeschlossenes Training | Krafttraining mit Planname; jeder Arbeitssatz als Abschnitt mit Wiederholungen |
+
+Werte aus Apple Health, Feelfit oder von Hand gehen nicht mit, weil Google
+nur selbst erzeugte Daten erlaubt. Die Körperfett-**Schätzung** bleibt
+bewusst draußen, weil sie dort wie ein Messwert aussähe.
+
+**Grenzen bei Trainings:**
+- Gewicht pro Satz kennt Health Connect 1.1.0 nicht.
+- Aufwärmsätze zählen nicht.
+- Die Übung wird auf einen der festen Typen abgebildet (`src/lib/health-connect.ts`):
+  - Bankdrücken und Brustpresse → Bankdrücken
+  - Kniebeuge, Beinpresse, Latzug, Kreuzheben usw. → jeweils ihr eigener Typ
+  - alles andere → allgemeines Krafttraining
+- Gespeichert ist nur, wann ein Satz fertig war. Seine Dauer wird geschätzt, etwa 4 s je Wiederholung.
+
+**Gegenrichtung:** Die App liest aus Health Connect, was für die
+Trainingsplanung zählt, jeweils die letzten 30 Tage, und schickt es an
+`POST /api/sync`:
+
+| Health Connect | GymTracker |
+| --- | --- |
+| Schlaf | Schlafdauer pro Nacht. Mit Schlafphasen zählen nur die Schlafphasen |
+| Ruhepuls | Ruhepuls |
+| HRV (RMSSD) | eigene Reihe „HRV (RMSSD)“, nicht mit SDNN aus Apple Health gemischt |
+| Schritte, aktive Kalorien | Tagessummen. Health Connect rechnet Doppeltes aus mehreren Apps heraus |
+| Trainings anderer Apps | Liste auf „Körper“, Minuten je Art im Wochenrückblick. Was GymTracker selbst geschrieben hat, wird nicht zurückgeholt |
+
+Der Wochenrückblick vergleicht Schlaf, Ruhepuls und HRV mit den drei Wochen
+davor. Er gibt einen Hinweis bei Schlaf unter 6,5 h im Schnitt (ab 4 Nächten)
+und bei einem Ruhepuls, der mindestens 5 Schläge über dem Schnitt der Wochen
+davor liegt. Haiku bekommt diese Werte mit.
+
+Jede Art lässt sich in Health Connect einzeln erlauben. Lesen im
+Hintergrund braucht ein eigenes Recht, das nicht jedes Gerät anbietet. Ohne
+dieses Recht liest die App nur beim Abgleich per Knopf, das Schreiben läuft
+trotzdem im Hintergrund.
+
+**Als Nächstes:** Die App öffnet GymTracker selbst, als Trusted Web Activity
+in Chrome, damit die Waage per Bluetooth weiter funktioniert.
 
 ## Einrichten
 
@@ -37,12 +77,22 @@ wiederholter Abgleich überschreibt also statt zu verdoppeln.
 {
   "format": 1,
   "window": { "from": 1764000000, "to": 1766592000 },
-  "weights": [{ "id": "gt-weight-1764652246", "time": 1764652246, "kg": 105.3, "version": 1 }]
+  "weights": [{ "id": "gt-weight-1764652246", "time": 1764652246, "kg": 105.3, "version": 1 }],
+  "meals": [{ "id": "gt-meal-…", "time": 1764660000, "name": "Skyr", "kcal": 300, "proteinG": 30, "carbsG": null, "fatG": 2.5, "version": 1 }],
+  "workouts": [{ "id": "gt-workout-…", "time": 1764680000, "end": 1764683600, "title": "Brust", "version": 1766592000,
+                 "segments": [{ "start": 1764680568, "end": 1764680600, "type": "BENCH_PRESS", "reps": 8 }] }]
 }
 ```
 
+`POST /api/sync` (Gegenrichtung) nimmt
+`{ window, metrics: [{ metric, time, value }], workouts: [{ id, start, end, type, title, source }] }`
+an. `metric` ist einer von `sleep`, `resting_hr`, `hrv_rmssd`, `steps` oder
+`active_energy`. Unplausible Werte fallen weg. Trainings anderer Apps, die
+im `window` fehlen, gelten als gelöscht.
+
 Was die App im Zeitraum `window` geschrieben hat und hier fehlt, gilt als
-gelöscht. Ein höheres `format`, als die App kennt, meldet sie als „App
+gelöscht. Trainings tragen als `version` den Zeitpunkt des Abgleichs, weil sie
+sich nachträglich ändern lassen. Jeder Abgleich überschreibt sie deshalb. Ein höheres `format`, als die App kennt, meldet sie als „App
 aktualisieren“.
 
 ## Bauen

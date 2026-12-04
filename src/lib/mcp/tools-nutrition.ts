@@ -194,6 +194,28 @@ export function registerNutritionTools(server: McpServer, user: User): void {
               (body.rateStatus ? ` – ${RATE_TEXT[body.rateStatus]}` : "")
             : "Gewichtstrend: zu wenige Wiegungen",
           `Ziel: ${goalLabel(body.goal)}`,
+          ...(review.facts.recovery
+            ? [
+                [
+                  review.facts.recovery.sleepAvgH !== null
+                    ? `Schlaf Ø ${de(review.facts.recovery.sleepAvgH, 1)} h (${review.facts.recovery.sleepNights} Nächte)`
+                    : "Schlaf: keine Daten",
+                  review.facts.recovery.restingHr !== null
+                    ? `Ruhepuls ${review.facts.recovery.restingHr}` +
+                      (review.facts.recovery.restingHrBefore !== null ? ` (davor ${review.facts.recovery.restingHrBefore})` : "")
+                    : null,
+                  review.facts.recovery.hrv !== null
+                    ? `HRV ${review.facts.recovery.hrv} ms ${review.facts.recovery.hrvKind}` +
+                      (review.facts.recovery.hrvBefore !== null ? ` (davor ${review.facts.recovery.hrvBefore})` : "")
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+                review.facts.recovery.otherWorkouts.length
+                  ? `Andere Trainings: ${review.facts.recovery.otherWorkouts.map((w) => `${w.label} ${w.minutes} min`).join(", ")}`
+                  : "Andere Trainings: keine",
+              ]
+            : []),
           ...(review.hints.length ? ["Hinweise:", ...review.hints.map((h) => `- ${h.text}`)] : []),
           ...(review.feedback ? [`Rückmeldung: ${review.feedback}`, ...review.actions.map((a) => `→ ${a}`)] : []),
         ].join("\n");

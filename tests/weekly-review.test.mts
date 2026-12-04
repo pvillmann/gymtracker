@@ -66,3 +66,30 @@ test("Leere Woche hat nichts zu sagen", () => {
   facts.body.trendEndKg = null;
   assert.equal(hasSubstance(facts), false);
 });
+
+test("Erholung: wenig Schlaf und erhöhter Ruhepuls als Hinweis, alte Rückblicke ohne Erholung (#80)", () => {
+  const facts = base();
+  facts.recovery = {
+    sleepAvgH: 6.1,
+    sleepNights: 5,
+    restingHr: 63,
+    restingHrBefore: 56,
+    hrv: 38,
+    hrvBefore: 45,
+    hrvKind: "RMSSD",
+    otherWorkouts: [{ label: "Laufen", minutes: 90 }],
+  };
+  const texts = weeklyHints(facts).map((h) => h.text);
+  assert.ok(texts.some((t) => /Schlaf im Schnitt 6,1\sh an 5 Nächten/.test(t)));
+  assert.ok(texts.some((t) => /Ruhepuls 63 statt sonst 56/.test(t)));
+
+  // Zu wenige Nächte oder normaler Puls: kein Hinweis.
+  facts.recovery = { ...facts.recovery, sleepNights: 3, restingHr: 58 };
+  const calm = weeklyHints(facts).map((h) => h.text);
+  assert.ok(!calm.some((t) => /Schlaf|Ruhepuls/.test(t)));
+
+  // Rückblicke vor #80 haben kein recovery-Feld.
+  const old = base();
+  delete old.recovery;
+  assert.doesNotThrow(() => weeklyHints(old));
+});

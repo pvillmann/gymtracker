@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
 
         column.addView(text("GymTracker", 24f))
-        column.addView(text("Schreibt deine Waagen-Messungen aus GymTracker nach Health Connect. Trainings und Essen folgen."))
+        column.addView(text("Schreibt Waagen-Messungen, Mahlzeiten und Trainings aus GymTracker nach Health Connect und holt Schlaf, Ruhepuls, HRV, Schritte und Trainings anderer Apps für die Trainingsplanung zurück."))
 
         column.addView(text("Adresse deiner GymTracker-Instanz"))
         val server = EditText(this).apply {
@@ -106,7 +106,9 @@ class MainActivity : ComponentActivity() {
 
     private fun requestHealthPermissions() {
         when (HealthWriter.available(this)) {
-            HealthConnectClient.SDK_AVAILABLE -> requestPermissions.launch(HealthWriter.PERMISSIONS)
+            HealthConnectClient.SDK_AVAILABLE -> requestPermissions.launch(
+                HealthWriter.PERMISSIONS + HealthReader.READ_PERMISSIONS + HealthReader.backgroundPermission(this),
+            )
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")),
             )
@@ -118,8 +120,13 @@ class MainActivity : ComponentActivity() {
         status.text = prefs.lastStatus
         if (HealthWriter.available(this) != HealthConnectClient.SDK_AVAILABLE) return
         lifecycleScope.launch {
-            val granted = HealthWriter(this@MainActivity).hasPermissions()
-            permission.text = if (granted) "Health Connect: Berechtigung erteilt ✓" else "Health-Connect-Berechtigung erteilen"
+            val write = HealthWriter(this@MainActivity).hasPermissions()
+            val read = HealthReader(this@MainActivity).granted().intersect(HealthReader.READ_PERMISSIONS).size
+            permission.text = when {
+                !write -> "Health-Connect-Berechtigung erteilen"
+                read < HealthReader.READ_PERMISSIONS.size -> "Schreiben erlaubt ✓ · Lesen $read/${HealthReader.READ_PERMISSIONS.size} – ergänzen"
+                else -> "Health Connect: alles erlaubt ✓"
+            }
         }
     }
 }
