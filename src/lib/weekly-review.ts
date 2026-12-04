@@ -37,6 +37,22 @@ export type WeeklyFacts = {
     fatPercentNow: number | null;
     fatPercentBefore: number | null;
   };
+  /**
+   * Erholung aus Health Connect bzw. Apple Health (#80); „Before“ ist der
+   * Schnitt der drei Wochen davor. Fehlt in Rückblicken vor #80.
+   */
+  recovery?: {
+    sleepAvgH: number | null;
+    sleepNights: number;
+    restingHr: number | null;
+    restingHrBefore: number | null;
+    /** HRV in ms – RMSSD (Health Connect) oder SDNN (Apple), nie gemischt. */
+    hrv: number | null;
+    hrvBefore: number | null;
+    hrvKind: "RMSSD" | "SDNN" | null;
+    /** Trainings anderer Apps (Laufen, Rad …) in Minuten je Art. */
+    otherWorkouts: Array<{ label: string; minutes: number }>;
+  };
 };
 
 export type Hint = { kind: "nutrition" | "training" | "body" | "data"; text: string };
@@ -87,6 +103,21 @@ export function weeklyHints(facts: WeeklyFacts): Hint[] {
     });
   }
 
+  const recovery = facts.recovery;
+  // Unter 7 h gilt für Erwachsene als zu wenig (Konsens AASM/SRS 2015); ab 4 Nächten aussagekräftig.
+  if (recovery && recovery.sleepAvgH !== null && recovery.sleepNights >= 4 && recovery.sleepAvgH < 6.5) {
+    hints.push({
+      kind: "body",
+      text: `Schlaf im Schnitt ${de(recovery.sleepAvgH, 1)}\u00a0h an ${recovery.sleepNights} Nächten – zu wenig für gute Erholung.`,
+    });
+  }
+  if (recovery && recovery.restingHr !== null && recovery.restingHrBefore !== null && recovery.restingHr >= recovery.restingHrBefore + 5) {
+    hints.push({
+      kind: "body",
+      text: `Ruhepuls ${de(recovery.restingHr)} statt sonst ${de(recovery.restingHrBefore)} – oft ein Zeichen für zu wenig Erholung.`,
+    });
+  }
+
   if (training.stalled.length > 0) {
     hints.push({
       kind: "training",
@@ -119,5 +150,11 @@ export function isStalled(sessionBests: number[]): boolean {
 
 /** Hat die Woche überhaupt etwas, worüber man schreiben kann? */
 export function hasSubstance(facts: WeeklyFacts): boolean {
-  return facts.training.sessions > 0 || facts.nutrition.loggedDays > 0 || facts.body.trendEndKg !== null;
+  return (
+    facts.training.sessions > 0 ||
+    facts.nutrition.loggedDays > 0 ||
+    facts.body.trendEndKg !== null ||
+    (facts.recovery?.sleepNights ?? 0) > 0 ||
+    (facts.recovery?.otherWorkouts.length ?? 0) > 0
+  );
 }

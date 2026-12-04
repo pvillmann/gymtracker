@@ -28,9 +28,30 @@ bewusst draußen, weil sie dort wie ein Messwert aussähe.
   - alles andere → allgemeines Krafttraining
 - Gespeichert ist nur, wann ein Satz fertig war. Seine Dauer wird geschätzt, etwa 4 s je Wiederholung.
 
-**Als Nächstes:**
-- Die App liest Schlaf, Ruhepuls, HRV, Schritte und Trainings anderer Apps für die Trainingsplanung.
-- Danach öffnet die App GymTracker selbst, als Trusted Web Activity in Chrome, damit die Waage per Bluetooth weiter funktioniert.
+**Gegenrichtung:** Die App liest aus Health Connect, was für die
+Trainingsplanung zählt, jeweils die letzten 30 Tage, und schickt es an
+`POST /api/sync`:
+
+| Health Connect | GymTracker |
+| --- | --- |
+| Schlaf | Schlafdauer pro Nacht. Mit Schlafphasen zählen nur die Schlafphasen |
+| Ruhepuls | Ruhepuls |
+| HRV (RMSSD) | eigene Reihe „HRV (RMSSD)“, nicht mit SDNN aus Apple Health gemischt |
+| Schritte, aktive Kalorien | Tagessummen. Health Connect rechnet Doppeltes aus mehreren Apps heraus |
+| Trainings anderer Apps | Liste auf „Körper“, Minuten je Art im Wochenrückblick. Was GymTracker selbst geschrieben hat, wird nicht zurückgeholt |
+
+Der Wochenrückblick vergleicht Schlaf, Ruhepuls und HRV mit den drei Wochen
+davor. Er gibt einen Hinweis bei Schlaf unter 6,5 h im Schnitt (ab 4 Nächten)
+und bei einem Ruhepuls, der mindestens 5 Schläge über dem Schnitt der Wochen
+davor liegt. Haiku bekommt diese Werte mit.
+
+Jede Art lässt sich in Health Connect einzeln erlauben. Lesen im
+Hintergrund braucht ein eigenes Recht, das nicht jedes Gerät anbietet. Ohne
+dieses Recht liest die App nur beim Abgleich per Knopf, das Schreiben läuft
+trotzdem im Hintergrund.
+
+**Als Nächstes:** Die App öffnet GymTracker selbst, als Trusted Web Activity
+in Chrome, damit die Waage per Bluetooth weiter funktioniert.
 
 ## Einrichten
 
@@ -62,6 +83,12 @@ wiederholter Abgleich überschreibt also statt zu verdoppeln.
                  "segments": [{ "start": 1764680568, "end": 1764680600, "type": "BENCH_PRESS", "reps": 8 }] }]
 }
 ```
+
+`POST /api/sync` (Gegenrichtung) nimmt
+`{ window, metrics: [{ metric, time, value }], workouts: [{ id, start, end, type, title, source }] }`
+an. `metric` ist einer von `sleep`, `resting_hr`, `hrv_rmssd`, `steps` oder
+`active_energy`. Unplausible Werte fallen weg. Trainings anderer Apps, die
+im `window` fehlen, gelten als gelöscht.
 
 Was die App im Zeitraum `window` geschrieben hat und hier fehlt, gilt als
 gelöscht. Trainings tragen als `version` den Zeitpunkt des Abgleichs, weil sie

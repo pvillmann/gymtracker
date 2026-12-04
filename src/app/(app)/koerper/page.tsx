@@ -9,6 +9,8 @@ import { BODY_METRICS, bodyMetricSummary } from "@/lib/body-metrics-view";
 import { formatDate, formatKg } from "@/lib/format";
 import { bodyFatEstimates, bodyMetricSeries } from "@/lib/services/body-metrics";
 import { RATE_TEXT, goalLabel, goalsOverview } from "@/lib/services/goals";
+import { listExternalWorkouts } from "@/lib/services/sync";
+import { workoutLabel } from "@/lib/health-connect";
 
 export const metadata: Metadata = { title: "Körper · GymTracker" };
 
@@ -20,10 +22,11 @@ export default async function BodyPage() {
   // Server-Komponente: wird pro Anfrage gerendert, die Uhrzeit ist gewollt.
   // eslint-disable-next-line react-hooks/purity
   const halfYearAgo = Math.floor(Date.now() / 1000) - 183 * 86_400;
-  const [series, fatEstimates, goals] = await Promise.all([
+  const [series, fatEstimates, goals, otherWorkouts] = await Promise.all([
     bodyMetricSeries(user.id, halfYearAgo),
     bodyFatEstimates(user, halfYearAgo),
     goalsOverview(user),
+    listExternalWorkouts(user.id, halfYearAgo + 169 * 86_400),
   ]);
 
   const weightPoints: LinePoint[] = (series.find((s) => s.metric === "weight")?.points ?? []).map((p) => ({
@@ -151,10 +154,31 @@ export default async function BodyPage() {
         </ul>
       ) : null}
 
+      {otherWorkouts.length > 0 ? (
+        <section className="mb-4">
+          <h2 className="mb-2 px-1 text-sm font-semibold text-muted">Andere Trainings (14 Tage)</h2>
+          <Card className="divide-y divide-line p-0">
+            {otherWorkouts.slice(0, 10).map((w) => (
+              <div key={w.id} className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm">
+                <span>{w.title || workoutLabel(w.type)}</span>
+                <span className="text-faint tnum">
+                  {formatDate(w.startedAt)} · {Math.round((w.endedAt - w.startedAt) / 60)} min
+                </span>
+              </div>
+            ))}
+          </Card>
+          <p className="mt-1 px-1 text-xs text-faint">Aus Health Connect, z. B. von der Uhr – zählt im Wochenrückblick mit.</p>
+        </section>
+      ) : null}
+
       {/* Nur solange noch keine Health-Werte da sind – sonst stünde der Hinweis unter genau diesen Werten. */}
-      {tiles.some((tile) => ["resting_hr", "hrv", "sleep", "steps", "active_energy"].includes(tile.metric)) ? null : (
+      {tiles.some((tile) => ["resting_hr", "hrv", "hrv_rmssd", "sleep", "steps", "active_energy"].includes(tile.metric)) ? null : (
         <p className="mb-6 px-1 text-xs text-faint">
-          Ruhepuls, HRV, Schlaf und Schritte kommen über den{" "}
+          Ruhepuls, HRV, Schlaf und Schritte kommen über die{" "}
+          <Link href="/settings#android" className="text-accent">
+            Android-App (Health Connect)
+          </Link>{" "}
+          oder den{" "}
           <Link href="/settings#apple-health" className="text-accent">
             Apple-Health-Import
           </Link>

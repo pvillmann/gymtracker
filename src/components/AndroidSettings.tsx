@@ -23,8 +23,9 @@ export function AndroidSettings({
   return (
     <div className="space-y-4 text-sm">
       <p className="text-muted">
-        Die Android-App „GymTracker“ schreibt deine Waagen-Messungen nach Health Connect – andere Apps wie
-        Google Health oder Samsung Health sehen sie dann. Trainings und Essen folgen.
+        Die Android-App „GymTracker“ gleicht mit Health Connect ab: Sie schreibt Waagen-Messungen, Mahlzeiten
+        und Trainings dorthin und holt Schlaf, Ruhepuls, HRV, Schritte und Trainings anderer Apps (z. B. von der
+        Uhr) für den Wochenrückblick hierher.
       </p>
       <ol className="list-decimal space-y-1 pl-5 text-muted">
         <li>
@@ -75,7 +76,8 @@ export function AndroidSettings({
         ) : null}
       </div>
       <p className="text-xs text-faint">
-        Der Schlüssel kann nur lesen, was die App abgleicht – nichts ändern. Ein neuer macht den alten ungültig.
+        Der Schlüssel gilt nur für den Abgleich: Trainings, Essen und Waage lesen, Körperwerte aus Health Connect
+        schreiben – keine Pläne, keine Einstellungen. Ein neuer macht den alten ungültig.
       </p>
     </div>
   );

@@ -9,8 +9,12 @@ import java.util.Date
 
 /**
  * Ein Abgleich – vom Knopf und vom Hintergrund-Job genutzt. Der Knopf ruft
- * auf dem UI-Thread auf; der Netzabruf läuft deshalb hier selbst auf IO,
+ * auf dem UI-Thread auf; Netzabrufe laufen deshalb hier selbst auf IO,
  * sonst bricht Android mit NetworkOnMainThreadException ab (#81).
+ *
+ * Zwei Richtungen: schreiben (GymTracker → Health Connect) und lesen
+ * (Health Connect → GymTracker). Lesen ist freiwillig und scheitert nie
+ * am Schreiben vorbei.
  */
 object SyncRunner {
     sealed class Outcome(val message: String) {
@@ -19,7 +23,7 @@ object SyncRunner {
         class Failed(message: String) : Outcome(message)
     }
 
-    suspend fun run(context: Context): Outcome {
+    suspend fun run(context: Context, background: Boolean = false): Outcome {
         val prefs = Prefs(context)
         val outcome = try {
             when {
@@ -29,17 +33,16 @@ object SyncRunner {
                 else -> {
                     val writer = HealthWriter(context)
                     if (!writer.hasPermissions()) {
-                        Outcome.Failed("Berechtigung für Health Connect fehlt.")
+                        Outcome.Failed("Berechtigung für Health Connect fehlt – bitte erteilen.")
                     } else {
                         val body = withContext(Dispatchers.IO) { fetchSync(prefs.server, prefs.token) }
                         val data = parseSync(body)
                         val plan = planSync(data, prefs.written)
                         writer.apply(plan)
                         prefs.written = plan.written
-                        Outcome.Done(
-                            "${data.weights.size} Gewichte, ${data.meals.size} Mahlzeiten, ${data.workouts.size} Trainings abgeglichen" +
-                                if (plan.deleteCount > 0) ", ${plan.deleteCount} entfernt" else "",
-                        )
+                        val wrote = "Geschrieben: ${data.weights.size} Gewichte, ${data.meals.size} Mahlzeiten, " +
+                            "${data.workouts.size} Trainings" + if (plan.deleteCount > 0) ", ${plan.deleteCount} entfernt" else ""
+                        Outcome.Done("$wrote. ${readBack(context, prefs, background)}")
                     }
                 }
             }
@@ -53,5 +56,32 @@ object SyncRunner {
         val stamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())
         prefs.lastStatus = "$stamp: ${outcome.message}"
         return outcome
+    }
+
+    /** Liest Erholung und fremde Trainings und schickt sie hoch; gibt eine Statuszeile zurück. */
+    private suspend fun readBack(context: Context, prefs: Prefs, background: Boolean): String {
+        val reader = HealthReader(context)
+        if (reader.granted().intersect(HealthReader.READ_PERMISSIONS).isEmpty()) {
+            return "Lesen: keine Berechtigung."
+        }
+        return try {
+            val days = 30L
+            val now = System.currentTimeMillis() / 1000
+            val (metrics, workouts) = reader.read(days)
+            val body = readPayload(
+                // Der Zeitraum gilt für die Trainings-Liste. Ohne Recht auf Trainings ein leerer
+                // Zeitraum – sonst würde der Server die bisher gelesenen als gelöscht werten.
+                from = if (workouts == null) now else now - days * 86_400,
+                to = now,
+                metrics = metrics,
+                workouts = workouts ?: emptyList(),
+            )
+            withContext(Dispatchers.IO) { postSync(prefs.server, prefs.token, body) }
+            "Gelesen: ${metrics.size} Werte, ${workouts?.size ?: 0} andere Trainings."
+        } catch (error: SecurityException) {
+            if (background) "Lesen im Hintergrund nicht erlaubt – beim Öffnen der App wird gelesen." else "Lesen nicht erlaubt: ${error.message}"
+        } catch (error: ApiException) {
+            "Lesen: ${error.message}"
+        }
     }
 }

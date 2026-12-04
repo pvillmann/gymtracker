@@ -51,3 +51,35 @@ test("Sätze → Abschnitte: im Training, ohne Überlappung, geschätzte Dauer",
     if (i > 0) assert.ok(s.start >= segments[i - 1].end);
   }
 });
+
+const { parseReadPayload, workoutLabel } = await import("@/lib/health-connect");
+
+test("Gelesenes prüfen: Unplausibles fällt weg, Kaputtes wird abgelehnt (#80)", () => {
+  const t = 1_800_000_000;
+  const ok = parseReadPayload({
+    window: { from: t - 86_400, to: t },
+    metrics: [
+      { metric: "sleep", time: t, value: 7.2 },
+      { metric: "resting_hr", time: t, value: 900 },
+      { metric: "hrv_rmssd", time: t, value: 42 },
+    ],
+    workouts: [
+      { id: "a", start: t - 3600, end: t, type: "running" },
+      { id: "b", start: t, end: t, type: "running" },
+    ],
+  });
+  assert.ok(!("error" in ok));
+  assert.deepEqual(ok.payload.metrics.map((m) => m.metric), ["sleep", "hrv_rmssd"]);
+  assert.deepEqual(ok.payload.workouts.map((w) => w.id), ["a"]);
+  assert.equal(ok.dropped, 2);
+
+  assert.ok("error" in parseReadPayload({ window: { from: t, to: t }, metrics: [{ metric: "weight", time: t, value: 80 }], workouts: [] }));
+  assert.ok("error" in parseReadPayload({ window: { from: t, to: t - 1 }, metrics: [], workouts: [] }));
+  assert.ok("error" in parseReadPayload("kaputt"));
+});
+
+test("Trainingsarten lesbar", () => {
+  assert.equal(workoutLabel("running"), "Laufen");
+  assert.equal(workoutLabel("biking_stationary"), "Ergometer");
+  assert.equal(workoutLabel("paddling"), "Paddling");
+});

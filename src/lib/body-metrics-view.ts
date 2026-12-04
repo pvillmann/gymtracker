@@ -9,13 +9,14 @@ export const BODY_METRICS: Record<BodyMetric, { label: string; format: (v: numbe
   lean_mass: { label: "Magermasse", format: (v) => `${de(v)} kg` },
   resting_hr: { label: "Ruhepuls", format: (v) => `${de(v, 0)} /min` },
   hrv: { label: "HRV (SDNN)", format: (v) => `${de(v, 0)} ms` },
+  hrv_rmssd: { label: "HRV (RMSSD)", format: (v) => `${de(v, 0)} ms` },
   sleep: { label: "Schlaf", format: (v) => `${Math.floor(v)} h ${String(Math.round((v % 1) * 60)).padStart(2, "0")} min` },
   steps: { label: "Schritte", format: (v) => de(v, 0) },
   active_energy: { label: "Aktive Energie", format: (v) => `${de(v, 0)} kcal` },
   impedance: { label: "Widerstand (Waage)", format: (v) => `${de(v, 0)} Ω` },
 };
 
-const ORDER: BodyMetric[] = ["weight", "body_fat", "lean_mass", "resting_hr", "hrv", "sleep", "steps", "active_energy"];
+const ORDER: BodyMetric[] = ["weight", "body_fat", "lean_mass", "resting_hr", "hrv", "hrv_rmssd", "sleep", "steps", "active_energy"];
 const WEEK = 7 * 86_400;
 
 export type BodyTile = {

@@ -709,6 +709,8 @@ export type BodyMetric =
   | "lean_mass"
   | "resting_hr"
   | "hrv"
+  /** HRV als RMSSD (Health Connect) – nicht mit SDNN (Apple) vergleichbar, darum eigene Reihe. */
+  | "hrv_rmssd"
   | "sleep"
   | "steps"
   | "active_energy"
@@ -806,4 +808,28 @@ export const weeklyReviews = sqliteTable(
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [primaryKey({ columns: [t.userId, t.weekStart] })],
+);
+
+/**
+ * Trainings anderer Apps aus Health Connect (Laufen, Rad, Uhr …), gelesen von
+ * der Android-App (#80). Für die Gesamtbelastung der Woche; was GymTracker
+ * selbst nach Health Connect schreibt, kommt hier nicht wieder an.
+ */
+export const externalWorkouts = sqliteTable(
+  "external_workouts",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** ID des Datensatzes in Health Connect. */
+    id: text("id").notNull(),
+    startedAt: integer("started_at").notNull(),
+    endedAt: integer("ended_at").notNull(),
+    /** Art laut Health Connect, z. B. „running“. */
+    type: text("type").notNull(),
+    title: text("title"),
+    /** Paketname der App, die es aufgezeichnet hat. */
+    source: text("source"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] }), index("external_workouts_user_time_idx").on(t.userId, t.startedAt)],
 );

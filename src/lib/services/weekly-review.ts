@@ -2,20 +2,70 @@ import "server-only";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
-import { exercises, weeklyReviews, workoutSets, workouts, type User } from "@/db/schema";
+import { bodyMetrics, exercises, weeklyReviews, workoutSets, workouts, type User } from "@/db/schema";
 import { rateStatus } from "@/lib/goals";
+import { workoutLabel } from "@/lib/health-connect";
 import { listWorkoutSummaries } from "@/lib/queries";
 import { AI_MODEL, aiEnabled, anthropicFor } from "@/lib/services/ai-suggestions";
 import { bodyFatEstimates } from "@/lib/services/body-metrics";
 import { goalsOverview } from "@/lib/services/goals";
 import { listMeals, startOfDay, sumDay } from "@/lib/services/nutrition";
+import { listExternalWorkouts } from "@/lib/services/sync";
 import { startOfWeek } from "@/lib/stats";
 import { effectiveLoad, estimateOneRepMax } from "@/lib/training";
 import { hasSubstance, isStalled, weeklyHints, type Hint, type WeeklyFacts } from "@/lib/weekly-review";
+
+type Recovery = NonNullable<WeeklyFacts["recovery"]>;
+
+/**
+ * Erholung der Woche gegen die drei Wochen davor: Schlaf, Ruhepuls, HRV
+ * (Health Connect oder Apple Health) und Trainings anderer Apps.
+ */
+async function recoveryFacts(user: User, weekStart: number, weekEnd: number): Promise<Recovery> {
+  const baselineStart = weekStart - 21 * DAY;
+  const rows = await db
+    .select({ metric: bodyMetrics.metric, t: bodyMetrics.measuredAt, value: bodyMetrics.value })
+    .from(bodyMetrics)
+    .where(
+      and(
+        eq(bodyMetrics.userId, user.id),
+        inArray(bodyMetrics.metric, ["sleep", "resting_hr", "hrv", "hrv_rmssd"]),
+        gte(bodyMetrics.measuredAt, baselineStart),
+        lt(bodyMetrics.measuredAt, weekEnd),
+      ),
+    );
+  const avg = (metric: string, from: number, to: number) => {
+    const values = rows.filter((r) => r.metric === metric && r.t >= from && r.t < to).map((r) => r.value);
+    return values.length ? { value: values.reduce((a, b) => a + b, 0) / values.length, count: values.length } : null;
+  };
+  const round = (value: number | undefined, digits = 0) =>
+    value === undefined ? null : Math.round(value * 10 ** digits) / 10 ** digits;
+
+  // HRV: RMSSD (Health Connect) vor SDNN (Apple) – nie mischen, die Werte sind nicht vergleichbar.
+  const hrvMetric = avg("hrv_rmssd", weekStart, weekEnd) ? "hrv_rmssd" : avg("hrv", weekStart, weekEnd) ? "hrv" : null;
+  const sleep = avg("sleep", weekStart, weekEnd);
+  const others = (await listExternalWorkouts(user.id, weekStart)).filter((w) => w.startedAt < weekEnd);
+  const minutes = new Map<string, number>();
+  for (const w of others) {
+    const label = workoutLabel(w.type);
+    minutes.set(label, (minutes.get(label) ?? 0) + Math.round((w.endedAt - w.startedAt) / 60));
+  }
+
+  return {
+    sleepAvgH: round(sleep?.value, 1),
+    sleepNights: sleep?.count ?? 0,
+    restingHr: round(avg("resting_hr", weekStart, weekEnd)?.value),
+    restingHrBefore: round(avg("resting_hr", baselineStart, weekStart)?.value),
+    hrv: hrvMetric ? round(avg(hrvMetric, weekStart, weekEnd)?.value) : null,
+    hrvBefore: hrvMetric ? round(avg(hrvMetric, baselineStart, weekStart)?.value) : null,
+    hrvKind: hrvMetric === "hrv_rmssd" ? "RMSSD" : hrvMetric === "hrv" ? "SDNN" : null,
+    otherWorkouts: [...minutes.entries()].map(([label, m]) => ({ label, minutes: m })).sort((a, b) => b.minutes - a.minutes),
+  };
+}
 
 /**
  * Wochenrückblick (Issue #60, Etappe 3): einmal je Kalenderwoche – für die
@@ -90,6 +140,7 @@ export async function computeWeeklyFacts(user: User, weekStart: number, now = ne
     bodyFatEstimates(user, weekStart - 7 * DAY),
     stalledExercises(user, weekStart, weekEnd),
   ]);
+  const recovery = await recoveryFacts(user, weekStart, weekEnd);
 
   const done = summaries.filter((s) => s.finishedAt !== null);
   const inWeek = done.filter((s) => s.startedAt >= weekStart && s.startedAt < weekEnd);
@@ -122,6 +173,7 @@ export async function computeWeeklyFacts(user: User, weekStart: number, now = ne
 
   return {
     weekStart,
+    recovery,
     training: {
       sessions: inWeek.length,
       sessionsBefore: before.length,

@@ -7,7 +7,7 @@ const { db, schema } = await setupDb();
 const { eq } = await import("drizzle-orm");
 const sync = await import("@/lib/services/sync");
 const health = await import("@/lib/services/body-metrics");
-const { GET } = await import("@/app/api/sync/route");
+const { GET, POST } = await import("@/app/api/sync/route");
 
 const now = Math.floor(Date.now() / 1000);
 const DAY = 86_400;
@@ -96,4 +96,56 @@ test("Sync-Inhalt: Mahlzeiten und abgeschlossene Trainings mit Abschnitten (#80)
   // Aufwärmsatz fehlt, der Arbeitssatz kommt mit dem Typ der Übung (nicht der Variante).
   assert.deepEqual(workout.segments, [{ start: now - 2 * DAY + 568, end: now - 2 * DAY + 600, type: "BENCH_PRESS", reps: 8 }]);
   assert.ok(workout.version >= now);
+});
+
+const post = (token: string | null, body: unknown) =>
+  POST(
+    new Request("http://test/api/sync", {
+      method: "POST",
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+  );
+
+test("Gegenrichtung: Erholung speichern, fremde Trainings im Zeitraum ersetzen (#80)", async () => {
+  const user = await makeUser("Vera");
+  const token = await sync.createSyncToken(user);
+  const window = { from: now - 30 * DAY, to: now };
+
+  assert.equal((await post(null, { window, metrics: [], workouts: [] })).status, 401);
+  assert.equal((await post(token, "kein json")).status, 400);
+  assert.equal((await post(token, { window, metrics: [{ metric: "weight", time: now, value: 80 }], workouts: [] })).status, 400);
+
+  const first = await post(token, {
+    window,
+    metrics: [
+      { metric: "sleep", time: now - DAY, value: 6.25 },
+      { metric: "resting_hr", time: now - DAY, value: 58 },
+      { metric: "steps", time: now - DAY, value: 9_000 },
+    ],
+    workouts: [
+      { id: "hc-1", start: now - 2 * DAY, end: now - 2 * DAY + 1800, type: "running", title: "Morgenlauf", source: "com.example.watch" },
+      { id: "hc-2", start: now - 3 * DAY, end: now - 3 * DAY + 3600, type: "biking" },
+    ],
+  });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { metrics: 3, workouts: 2, dropped: 0 });
+
+  const metrics = await db.select().from(schema.bodyMetrics).where(eq(schema.bodyMetrics.userId, user.id));
+  assert.deepEqual(metrics.map((m) => [m.metric, m.value, m.source]).sort(), [
+    ["resting_hr", 58, "Health Connect"],
+    ["sleep", 6.25, "Health Connect"],
+    ["steps", 9000, "Health Connect"],
+  ]);
+
+  // Zweiter Abgleich: Schlaf korrigiert, Rad-Training in Health Connect gelöscht.
+  await post(token, {
+    window,
+    metrics: [{ metric: "sleep", time: now - DAY, value: 6.5 }],
+    workouts: [{ id: "hc-1", start: now - 2 * DAY, end: now - 2 * DAY + 1800, type: "running", title: "Morgenlauf" }],
+  });
+  const sleep = await db.select().from(schema.bodyMetrics).where(eq(schema.bodyMetrics.userId, user.id));
+  assert.equal(sleep.find((m) => m.metric === "sleep")?.value, 6.5);
+  const others = await sync.listExternalWorkouts(user.id, 0);
+  assert.deepEqual(others.map((w) => w.id), ["hc-1"]);
 });

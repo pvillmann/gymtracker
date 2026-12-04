@@ -1,17 +1,18 @@
 import "server-only";
 
-import { and, asc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt, lte, notInArray, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 
 import { db } from "@/db";
-import { bodyMetrics, exercises, meals, movements, users, workoutSets, workouts, type User } from "@/db/schema";
+import { bodyMetrics, exercises, externalWorkouts, meals, movements, users, workoutSets, workouts, type User } from "@/db/schema";
 import { sha256Hex } from "@/lib/hash";
-import { segmentTypeFor, setsToSegments, type Segment } from "@/lib/health-connect";
+import { segmentTypeFor, setsToSegments, type ReadPayload, type Segment } from "@/lib/health-connect";
 
 /**
  * Abgleich für die Android-App (#80): Sie holt hier ab, was sie nach Health
- * Connect schreibt. Eigener Schlüssel „gyms_…“, der nur diesen Endpunkt
- * lesen darf – weder der MCP- noch der Import-Schlüssel gelten hier.
+ * Connect schreibt, und liefert, was sie dort liest (Erholung, Trainings
+ * anderer Apps). Eigener Schlüssel „gyms_…“ nur für /api/sync – weder der
+ * MCP- noch der Import-Schlüssel gelten hier.
  *
  * Nach Health Connect gehen nur selbst erzeugte Daten (Google-Vorgabe):
  * Messungen der Waage über /wiegen, Mahlzeiten und Trainings – nicht, was
@@ -153,4 +154,64 @@ export async function syncPayload(user: User, days: number): Promise<SyncPayload
       };
     }),
   };
+}
+
+/** Quelle der aus Health Connect gelesenen Körperwerte. */
+export const HEALTH_CONNECT_SOURCE = "Health Connect";
+
+/**
+ * Übernimmt, was die App aus Health Connect gelesen hat (Gegenrichtung):
+ * Körperwerte überschreiben denselben Zeitpunkt, Trainings anderer Apps
+ * werden im Zeitraum ersetzt – dort Fehlendes wurde in Health Connect gelöscht.
+ */
+export async function importHealthConnect(user: User, payload: ReadPayload): Promise<{ metrics: number; workouts: number }> {
+  const { window, metrics, workouts: sessions } = payload;
+  db.transaction((tx) => {
+    for (let i = 0; i < metrics.length; i += 200) {
+      tx.insert(bodyMetrics)
+        .values(
+          metrics.slice(i, i + 200).map((m) => ({
+            userId: user.id,
+            metric: m.metric,
+            measuredAt: m.time,
+            value: Math.round(m.value * 100) / 100,
+            source: HEALTH_CONNECT_SOURCE,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [bodyMetrics.userId, bodyMetrics.metric, bodyMetrics.measuredAt],
+          set: { value: sql`excluded.value`, source: sql`excluded.source` },
+        })
+        .run();
+    }
+    const ids = sessions.map((w) => w.id);
+    tx.delete(externalWorkouts)
+      .where(
+        and(
+          eq(externalWorkouts.userId, user.id),
+          gte(externalWorkouts.startedAt, window.from),
+          lte(externalWorkouts.startedAt, window.to),
+          ids.length ? notInArray(externalWorkouts.id, ids) : undefined,
+        ),
+      )
+      .run();
+    for (const w of sessions) {
+      const row = { startedAt: w.start, endedAt: w.end, type: w.type, title: w.title ?? null, source: w.source ?? null };
+      tx.insert(externalWorkouts)
+        .values({ userId: user.id, id: w.id, ...row })
+        .onConflictDoUpdate({ target: [externalWorkouts.userId, externalWorkouts.id], set: row })
+        .run();
+    }
+    tx.update(users).set({ syncedAt: Math.floor(Date.now() / 1000) }).where(eq(users.id, user.id)).run();
+  });
+  return { metrics: metrics.length, workouts: sessions.length };
+}
+
+/** Trainings anderer Apps seit `since`, neueste zuerst. */
+export async function listExternalWorkouts(userId: string, since: number) {
+  return db
+    .select()
+    .from(externalWorkouts)
+    .where(and(eq(externalWorkouts.userId, userId), gte(externalWorkouts.startedAt, since)))
+    .orderBy(sql`${externalWorkouts.startedAt} desc`);
 }
