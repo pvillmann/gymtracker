@@ -36,7 +36,10 @@ object SyncRunner {
                         val plan = planSync(data, prefs.written)
                         writer.apply(plan)
                         prefs.written = plan.written
-                        Outcome.Done("${plan.upsert.size} Gewichte abgeglichen, ${plan.delete.size} entfernt")
+                        Outcome.Done(
+                            "${data.weights.size} Gewichte, ${data.meals.size} Mahlzeiten, ${data.workouts.size} Trainings abgeglichen" +
+                                if (plan.deleteCount > 0) ", ${plan.deleteCount} entfernt" else "",
+                        )
                     }
                 }
             }

@@ -20,7 +20,7 @@ class PrivacyActivity : ComponentActivity() {
                 text = """
                     Datenschutz – GymTracker
 
-                    Die App liest bei deiner eigenen GymTracker-Instanz, was du dort erfasst hast, und schreibt es nach Health Connect auf diesem Gerät: derzeit die Messungen deiner Waage.
+                    Die App liest bei deiner eigenen GymTracker-Instanz, was du dort erfasst hast, und schreibt es nach Health Connect auf diesem Gerät: die Messungen deiner Waage, deine Mahlzeiten (Kalorien und Nährwerte) und deine Trainings (Dauer, Übungen, Wiederholungen).
 
                     Sie liest keine Daten aus Health Connect und schickt nichts an Dritte. Verbindungen gehen nur zu der Adresse, die du eingetragen hast.
 

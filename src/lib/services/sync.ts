@@ -1,11 +1,12 @@
 import "server-only";
 
-import { and, asc, eq, gte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 
 import { db } from "@/db";
-import { bodyMetrics, users, type User } from "@/db/schema";
+import { bodyMetrics, exercises, meals, movements, users, workoutSets, workouts, type User } from "@/db/schema";
 import { sha256Hex } from "@/lib/hash";
+import { segmentTypeFor, setsToSegments, type Segment } from "@/lib/health-connect";
 
 /**
  * Abgleich für die Android-App (#80): Sie holt hier ab, was sie nach Health
@@ -13,8 +14,9 @@ import { sha256Hex } from "@/lib/hash";
  * lesen darf – weder der MCP- noch der Import-Schlüssel gelten hier.
  *
  * Nach Health Connect gehen nur selbst erzeugte Daten (Google-Vorgabe):
- * Messungen der Waage über /wiegen, nicht was aus Apple Health oder
- * Feelfit importiert wurde.
+ * Messungen der Waage über /wiegen, Mahlzeiten und Trainings – nicht, was
+ * aus Apple Health oder Feelfit importiert wurde. Die Körperfett-Schätzung
+ * bleibt bewusst draußen: Dort sähe sie wie ein Messwert aus.
  */
 
 const PREFIX = "gyms_";
@@ -49,6 +51,24 @@ export type SyncPayload = {
   window: { from: number; to: number };
   /** Messungen der Waage. `id` ist stabil und dient als clientRecordId. */
   weights: Array<{ id: string; time: number; kg: number; version: number }>;
+  /** Mahlzeiten; `time` ist der Zeitpunkt des Essens. */
+  meals: Array<{
+    id: string;
+    time: number;
+    name: string;
+    kcal: number;
+    proteinG: number | null;
+    carbsG: number | null;
+    fatG: number | null;
+    version: number;
+  }>;
+  /**
+   * Abgeschlossene Trainings als Krafttraining; jeder Arbeitssatz ein
+   * Abschnitt mit Wiederholungen. Gewicht je Satz kennt Health Connect 1.1.0
+   * nicht. `version` ist der Abgleich-Zeitpunkt: Trainings lassen sich
+   * nachträglich ändern, so überschreibt jeder Abgleich den alten Stand.
+   */
+  workouts: Array<{ id: string; time: number; end: number; title: string; version: number; segments: Segment[] }>;
 };
 
 export async function syncPayload(user: User, days: number): Promise<SyncPayload> {
@@ -67,13 +87,70 @@ export async function syncPayload(user: User, days: number): Promise<SyncPayload
     )
     .orderBy(asc(bodyMetrics.measuredAt));
 
+  const mealRows = await db
+    .select()
+    .from(meals)
+    .where(and(eq(meals.userId, user.id), gte(meals.eatenAt, from), lt(meals.eatenAt, to + 1)))
+    .orderBy(asc(meals.eatenAt));
+
+  const workoutRows = await db
+    .select({ id: workouts.id, name: workouts.name, startedAt: workouts.startedAt, finishedAt: workouts.finishedAt })
+    .from(workouts)
+    .where(and(eq(workouts.userId, user.id), isNotNull(workouts.finishedAt), gte(workouts.startedAt, from)))
+    .orderBy(asc(workouts.startedAt));
+  const setRows = workoutRows.length
+    ? await db
+        .select({
+          workoutId: workoutSets.workoutId,
+          completedAt: workoutSets.completedAt,
+          reps: workoutSets.reps,
+          durationSeconds: workoutSets.durationSeconds,
+          isWarmup: workoutSets.isWarmup,
+          exerciseName: exercises.name,
+          movementName: movements.name,
+        })
+        .from(workoutSets)
+        .innerJoin(exercises, eq(exercises.id, workoutSets.exerciseId))
+        .leftJoin(movements, eq(movements.id, exercises.movementId))
+        .where(inArray(workoutSets.workoutId, workoutRows.map((w) => w.id)))
+    : [];
+
   await db.update(users).set({ syncedAt: to }).where(eq(users.id, user.id));
 
   return {
     format: SYNC_FORMAT,
     window: { from, to },
-    // Eine Messung ändert sich nicht – Version 1 genügt. Später (Essen,
-    // Trainings) wird die Version aus dem Änderungszeitpunkt gebildet.
+    // Eine Messung und eine Mahlzeit ändern sich nicht (nur löschen) – Version 1 genügt.
     weights: rows.map((r) => ({ id: `gt-weight-${r.measuredAt}`, time: r.measuredAt, kg: r.value, version: 1 })),
+    meals: mealRows.map((m) => ({
+      id: `gt-meal-${m.id}`,
+      time: m.eatenAt,
+      name: m.description,
+      kcal: m.kcal,
+      proteinG: m.proteinG,
+      carbsG: m.carbsG,
+      fatG: m.fatG,
+      version: 1,
+    })),
+    workouts: workoutRows.map((w) => {
+      const end = Math.max(w.finishedAt ?? w.startedAt, w.startedAt + 60);
+      const sets = setRows
+        // Aufwärmsätze sind keine Arbeit im Sinne der Wiederholungen.
+        .filter((set) => set.workoutId === w.id && !set.isWarmup)
+        .map((set) => ({
+          completedAt: set.completedAt,
+          reps: set.reps,
+          durationSeconds: set.durationSeconds,
+          type: segmentTypeFor(set.movementName ?? set.exerciseName),
+        }));
+      return {
+        id: `gt-workout-${w.id}`,
+        time: w.startedAt,
+        end,
+        title: w.name,
+        version: to,
+        segments: setsToSegments(sets, w.startedAt, end),
+      };
+    }),
   };
 }

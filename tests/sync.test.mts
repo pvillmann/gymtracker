@@ -64,3 +64,36 @@ test("Sync-Inhalt: nur Waagen-Gewichte im Zeitraum, stabile IDs (#80)", async ()
   const [stored] = await db.select().from(schema.users).where(eq(schema.users.id, user.id));
   assert.ok(stored.syncedAt && stored.syncedAt >= now);
 });
+
+test("Sync-Inhalt: Mahlzeiten und abgeschlossene Trainings mit Abschnitten (#80)", async () => {
+  const user = await makeUser("Uwe");
+  const token = await sync.createSyncToken(user);
+  const { logMeal } = await import("@/lib/services/nutrition");
+  await logMeal(user, { description: "Skyr", kcal: 300, proteinG: 30, eatenAt: now - DAY });
+
+  // Ein abgeschlossenes und ein laufendes Training: nur das erste geht raus.
+  const movementId = "m-uwe";
+  await db.insert(schema.movements).values({ id: movementId, userId: user.id, name: "Bankdrücken", muscleGroup: "Brust", trackingMode: "weight_reps" });
+  await db.insert(schema.exercises).values({ id: "e-uwe", userId: user.id, name: "Bankdrücken Variante", movementId, trackingMode: "weight_reps" });
+  await db.insert(schema.workouts).values([
+    { id: "w-fertig", userId: user.id, name: "Brust", startedAt: now - 2 * DAY, finishedAt: now - 2 * DAY + 3600 },
+    { id: "w-laeuft", userId: user.id, name: "Rücken", startedAt: now - 600, finishedAt: null },
+  ]);
+  await db.insert(schema.workoutSets).values([
+    { id: "s1", workoutId: "w-fertig", exerciseId: "e-uwe", setNumber: 1, weightKg: 40, reps: 12, isWarmup: true, completedAt: now - 2 * DAY + 300 },
+    { id: "s2", workoutId: "w-fertig", exerciseId: "e-uwe", setNumber: 1, weightKg: 80, reps: 8, completedAt: now - 2 * DAY + 600 },
+  ]);
+
+  const payload = (await (await call(token, "?days=30")).json()) as Awaited<ReturnType<typeof sync.syncPayload>>;
+  assert.equal(payload.meals.length, 1);
+  assert.equal(payload.meals[0].name, "Skyr");
+  assert.equal(payload.meals[0].proteinG, 30);
+  assert.match(payload.meals[0].id, /^gt-meal-/);
+  assert.equal(payload.workouts.length, 1);
+  const [workout] = payload.workouts;
+  assert.equal(workout.id, "gt-workout-w-fertig");
+  assert.equal(workout.title, "Brust");
+  // Aufwärmsatz fehlt, der Arbeitssatz kommt mit dem Typ der Übung (nicht der Variante).
+  assert.deepEqual(workout.segments, [{ start: now - 2 * DAY + 568, end: now - 2 * DAY + 600, type: "BENCH_PRESS", reps: 8 }]);
+  assert.ok(workout.version >= now);
+});

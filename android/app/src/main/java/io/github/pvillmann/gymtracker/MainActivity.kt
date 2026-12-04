@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
 
         column.addView(text("GymTracker", 24f))
-        column.addView(text("Schreibt deine Waagen-Messungen aus GymTracker nach Health Connect. Trainings und Essen folgen."))
+        column.addView(text("Schreibt Waagen-Messungen, Mahlzeiten und Trainings aus GymTracker nach Health Connect."))
 
         column.addView(text("Adresse deiner GymTracker-Instanz"))
         val server = EditText(this).apply {
