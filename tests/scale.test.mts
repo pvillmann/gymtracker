@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { makeUser, setupDb } from "./helpers/db";
 
-await setupDb();
+const { db, schema } = await setupDb();
+const { eq } = await import("drizzle-orm");
 const scale = await import("@/lib/services/scale");
 
 test("Waagen-Mitschnitt: anlegen, fortschreiben, nur das eigene Konto", async () => {
@@ -43,4 +44,18 @@ test("Waagen-Mitschnitt: Form und Größe werden geprüft", async () => {
   const [capture] = await scale.listScaleCaptures(user.id);
   assert.equal((capture.events[0].hex as string).length, 600);
   assert.equal("nested" in capture.events[0], false);
+});
+
+test("Waagen-Mitschnitt: höchstens 100 je Konto, Gerätename nur als Text (Sicherheits-Check)", async () => {
+  const user = await makeUser("Viel");
+  for (let i = 0; i < 103; i++) {
+    await scale.saveScaleCapture(user, { deviceName: 42 as unknown as string, events: [{ t: i, type: "start" }] });
+  }
+  const rows = await db.select().from(schema.scaleCaptures).where(eq(schema.scaleCaptures.userId, user.id));
+  assert.equal(rows.length, 100);
+  assert.ok(rows.every((r) => r.deviceName === null));
+  // Fremde Konten bleiben unberührt.
+  const other = await makeUser("Wenig");
+  await scale.saveScaleCapture(other, { events: [] });
+  assert.equal((await db.select().from(schema.scaleCaptures).where(eq(schema.scaleCaptures.userId, other.id))).length, 1);
 });

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, notInArray } from "drizzle-orm";
 
 import { db } from "@/db";
 import { scaleCaptures, type User } from "@/db/schema";
@@ -16,6 +16,8 @@ export type ScaleEvent = { t: number; type: string } & Record<string, unknown>;
 
 const MAX_EVENTS = 3000;
 const MAX_JSON = 512 * 1024;
+/** Mitschnitte je Konto; ältere fallen weg. Die Messungen selbst stehen längst im Körperverlauf. */
+const KEEP_CAPTURES = 100;
 
 function clean(events: unknown): ScaleEvent[] {
   if (!Array.isArray(events) || events.length > MAX_EVENTS) {
@@ -43,8 +45,9 @@ export async function saveScaleCapture(
 ): Promise<string> {
   const events = JSON.stringify(clean(input.events));
   if (events.length > MAX_JSON) throw new ServiceError("Mitschnitt zu groß.");
-  const deviceName = input.deviceName?.slice(0, 80) ?? null;
-  const client = input.client?.slice(0, 300) ?? null;
+  // Kommt ungeprüft aus dem Browser – nur Text annehmen.
+  const deviceName = typeof input.deviceName === "string" ? input.deviceName.slice(0, 80) : null;
+  const client = typeof input.client === "string" ? input.client.slice(0, 300) : null;
   const now = Math.floor(Date.now() / 1000);
 
   if (input.id) {
@@ -57,6 +60,14 @@ export async function saveScaleCapture(
   }
   const id = newId();
   await db.insert(scaleCaptures).values({ id, userId: user.id, deviceName, client, events });
+  // Ohne Obergrenze könnte ein Konto die Datenbank mit Mitschnitten füllen (je bis 512 KB).
+  const newest = db
+    .select({ id: scaleCaptures.id })
+    .from(scaleCaptures)
+    .where(eq(scaleCaptures.userId, user.id))
+    .orderBy(desc(scaleCaptures.createdAt))
+    .limit(KEEP_CAPTURES);
+  await db.delete(scaleCaptures).where(and(eq(scaleCaptures.userId, user.id), notInArray(scaleCaptures.id, newest)));
   return id;
 }
 
