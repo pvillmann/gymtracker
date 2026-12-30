@@ -127,8 +127,12 @@ test("Benachrichtigungen: Abschnitt in den Einstellungen, Service Worker erreich
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Benachrichtigungen" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Auf diesem Gerät einschalten" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "KI-Vorschläge (Claude Haiku)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "KI-Vorschläge" })).toBeVisible();
   await expect(page.getByLabel("Anthropic-API-Schlüssel")).toHaveAttribute("type", "password");
+  await page.getByLabel("Vorlage").selectOption("gemini");
+  await expect(page.getByLabel("Google-Gemini-API-Schlüssel")).toHaveAttribute("type", "password");
+  await expect(page.getByRole("button", { name: "Modelle laden" })).toBeVisible();
+  await expect(page.getByLabel("Modell")).toBeDisabled();
 
   const sw = await request.get("/sw.js");
   expect(sw.status()).toBe(200);

@@ -41,16 +41,19 @@ Alles, was GymTracker kann – nach Bereichen. Zurück zum [README](../README.md
 - Der Sprung steht pro Maschine (Feld „Gewichtssprung“), sonst gilt ein
   Standard nach Gerätetyp: Steckgewicht/Kabel 5 kg, Scheiben 2,5 kg (je Seite
   1,25), Kurzhanteln 2 kg, Stufen 1
-- Optional mit **Claude Haiku**: Wer in den Einstellungen einen eigenen
-  Anthropic-API-Schlüssel hinterlegt, bekommt den Regelvorschlag von Haiku
-  verfeinert (etwa ein Deload nach Stillstand). Der Vorschlag entsteht im
-  Hintergrund, bis dahin gilt die Regel; er bleibt höchstens einen Sprung über
-  der Regel und zwei unter dem letzten Mal. Gesendet werden je Übung Name,
-  Zielbereich, Plannotiz, die letzten drei Trainings an der Maschine und das
-  letzte Training der Übung an einer anderen Maschine (nur als Beleg, dass
-  keine Pause war – die Kilos dort sind andere) – keine Namen oder E-Mail. Der Schlüssel wird vor dem Speichern geprüft, liegt nur
-  verschlüsselt in der Datenbank (AES-256-GCM, siehe `SECRET_KEY`) und die
-  Kosten laufen über das eigene Anthropic-Konto
+- Optional mit **KI-Vorschlägen (Anthropic Claude oder Google Gemini)**: Wer in
+  den Einstellungen eine Anbieter-Vorlage wählt, seinen eigenen API-Schlüssel
+  einträgt, die verfügbaren Modelle lädt und ein Modell im Dropdown auswählt,
+  bekommt den Regelvorschlag verfeinert (etwa ein Deload nach Stillstand).
+  System-Prompt und niedriges Thinking setzt GymTracker im Hintergrund. Der
+  Vorschlag entsteht im Hintergrund, bis dahin gilt die Regel; er bleibt
+  höchstens einen Sprung über der Regel und zwei unter dem letzten Mal.
+  Gesendet werden je Übung Name, Zielbereich, Plannotiz, die letzten drei
+  Trainings an der Maschine und das letzte Training der Übung an einer anderen
+  Maschine (nur als Beleg, dass keine Pause war – die Kilos dort sind andere) –
+  keine Namen oder E-Mail. Der Schlüssel wird vor dem Speichern geprüft, liegt
+  nur verschlüsselt in der Datenbank (AES-256-GCM, siehe `SECRET_KEY`) und die
+  Kosten laufen über das eigene Konto beim gewählten Anbieter
 - Scheiben-Rechner: An Scheiben-Maschinen steht unter dem Gewicht, was pro
   Seite aufzulegen ist. Die vorhandenen Scheiben lassen sich je Studio
   einstellen
@@ -151,9 +154,10 @@ Waage und Apple Health: [Körperwerte](koerper.md).
   und gespeichert): Trainings und Volumen gegen die Vorwoche, Übungen ohne
   Fortschritt seit drei Einheiten, Essen und Eiweiß gegen das Ziel,
   Gewichtstrend gegen das Wochenziel. Die Hinweise rechnet GymTracker
-  (`src/lib/weekly-review.ts`); mit eigenem API-Schlüssel schreibt Claude
-  Haiku 3–5 Sätze Rückmeldung und höchstens zwei Korrekturen dazu. Haiku
-  bekommt nur die Zahlen, keinen Namen und keine E-Mail. Per MCP:
+  (`src/lib/weekly-review.ts`); mit eigenem API-Schlüssel schreibt das
+  gewählte Modell (Anthropic Claude oder Google Gemini) 3–5 Sätze Rückmeldung und
+  höchstens zwei Korrekturen dazu. Das Modell bekommt nur die Zahlen, keinen
+  Namen und keine E-Mail. Per MCP:
   `weekly_review`
 
 ## Fortschritt sehen
