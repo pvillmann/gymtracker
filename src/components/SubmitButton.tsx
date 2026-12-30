@@ -17,6 +17,7 @@ export function SubmitButton({
   formAction,
   name,
   value,
+  disabled,
 }: {
   children: React.ReactNode;
   pendingLabel?: string;
@@ -27,6 +28,7 @@ export function SubmitButton({
   /** Mehrere Absende-Buttons in einem Formular unterscheiden sich über name/value. */
   name?: string;
   value?: string;
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
 
@@ -36,7 +38,7 @@ export function SubmitButton({
       formAction={formAction}
       name={name}
       value={value}
-      disabled={pending}
+      disabled={pending || disabled}
       aria-busy={pending}
       className={buttonClass(variant, size, className)}
     >

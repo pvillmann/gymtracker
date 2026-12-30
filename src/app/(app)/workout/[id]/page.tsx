@@ -13,7 +13,7 @@ import { requireUser } from "@/lib/auth";
 import { describeSets, lastEffort, loadUnitOf, setsOfKind } from "@/lib/describe";
 import { DEFAULT_PLATES, parsePlates } from "@/lib/plates";
 import { clampAiSuggestion, defaultStep, suggestNext } from "@/lib/progression";
-import { aiEnabled, cachedAiSuggestions, requestAiSuggestions } from "@/lib/services/ai-suggestions";
+import { aiEnabled, aiProvider, cachedAiSuggestions, requestAiSuggestions } from "@/lib/services/ai-suggestions";
 import { AiRefresh } from "@/components/AiRefresh";
 import {
   formatDateTime,
@@ -434,7 +434,7 @@ export default async function WorkoutPage({
                     step,
                     exercise.trackingMode,
                   );
-                  return { ...ai, reason: `Claude: ${ai.reason}` };
+                  return { ...ai, reason: `${aiProvider(user).shortLabel}: ${ai.reason}` };
                 })()}
                 plates={(() => {
                   const device = exercise.equipmentId

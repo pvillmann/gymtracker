@@ -14,11 +14,12 @@ import {
   requireUser,
   verifyPassword,
 } from "@/lib/auth";
+import { isAiProvider, type AiModelOption } from "@/lib/ai-templates";
 import { isAccent, isGlassLevel } from "@/lib/appearance";
 import { isGoal } from "@/lib/goals";
 import { text } from "@/lib/formdata";
 import { fail, type FormState } from "@/lib/result";
-import { setAiSuggestions, setAnthropicKey } from "@/lib/services/ai-suggestions";
+import { clearAiKey, listUserProviderModels, setAiConfig, setAiSuggestions } from "@/lib/services/ai-suggestions";
 import { createHealthToken, recordManualWeight, revokeHealthToken } from "@/lib/services/body-metrics";
 import { handOverCatalog } from "@/lib/services/catalog";
 import { createSyncToken, revokeSyncToken } from "@/lib/services/sync";
@@ -163,20 +164,40 @@ export async function deleteAccountAction(
   redirect("/login?deleted=1");
 }
 
+/** Lädt verfügbare Modelle beim gewählten Anbieter, prüft dabei den Schlüssel. */
+export async function loadAiModelsAction(
+  provider: string,
+  rawKey: string,
+): Promise<{ models?: AiModelOption[]; error?: string }> {
+  const user = await requireUser();
+  if (!isAiProvider(provider)) return { error: "Diese Vorlage gibt es nicht." };
+  if (rawKey.length > 300) return { error: "Das sieht nicht nach einem API-Schlüssel aus." };
+  try {
+    const models = await listUserProviderModels(user, provider, rawKey);
+    return { models };
+  } catch (error) {
+    if (isServiceError(error)) return { error: error.message };
+    throw error;
+  }
+}
+
 /**
- * Eigener Anthropic-Schlüssel für KI-Vorschläge. Leeres Feld löscht ihn.
- * Der Schlüssel wird vor dem Speichern bei Anthropic geprüft und nur
+ * Anbieter-Vorlage, Modell und eigener API-Schlüssel für KI-Vorschläge.
+ * Der Schlüssel wird vor dem Speichern beim Anbieter geprüft und nur
  * verschlüsselt abgelegt.
  */
-export async function saveAnthropicKeyAction(
+export async function saveAiConfigAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const user = await requireUser();
-  const key = text(formData, "anthropicKey");
+  const provider = text(formData, "provider");
+  if (!isAiProvider(provider)) return fail("Diese Vorlage gibt es nicht.");
+  const model = text(formData, "model");
+  const key = text(formData, "apiKey");
   if (key.length > 300) return fail("Das sieht nicht nach einem API-Schlüssel aus.");
   try {
-    await setAnthropicKey(user, key || null);
+    await setAiConfig(user, provider, model, key);
   } catch (error) {
     if (isServiceError(error)) return fail(error.message);
     throw error;
@@ -185,9 +206,9 @@ export async function saveAnthropicKeyAction(
   return { ok: true };
 }
 
-export async function deleteAnthropicKeyAction(): Promise<void> {
+export async function deleteAiKeyAction(): Promise<void> {
   const user = await requireUser();
-  await setAnthropicKey(user, null);
+  await clearAiKey(user);
   revalidatePath("/settings");
 }
 

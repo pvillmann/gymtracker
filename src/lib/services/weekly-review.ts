@@ -1,7 +1,5 @@
 import "server-only";
 
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 
@@ -10,7 +8,7 @@ import { bodyMetrics, exercises, weeklyReviews, workoutSets, workouts, type User
 import { rateStatus } from "@/lib/goals";
 import { workoutLabel } from "@/lib/health-connect";
 import { listWorkoutSummaries } from "@/lib/queries";
-import { AI_MODEL, aiEnabled, anthropicFor } from "@/lib/services/ai-suggestions";
+import { aiEnabled, askAiStructured } from "@/lib/services/ai-suggestions";
 import { bodyFatEstimates } from "@/lib/services/body-metrics";
 import { goalsOverview } from "@/lib/services/goals";
 import { listMeals, startOfDay, sumDay } from "@/lib/services/nutrition";
@@ -258,31 +256,19 @@ const SYSTEM = [
 ].join(" ");
 
 async function generateFeedback(user: User, weekStart: number, facts: WeeklyFacts, hints: Hint[]): Promise<void> {
-  const client = anthropicFor(user);
   let update: Partial<typeof weeklyReviews.$inferInsert> = { status: "failed" };
-  try {
-    if (!client) throw new Error("kein Schlüssel");
-    const response = await client.messages.parse({
-      model: AI_MODEL,
-      max_tokens: 2048,
-      output_config: { effort: "low", format: zodOutputFormat(Answer) },
-      system: SYSTEM,
-      messages: [{ role: "user", content: JSON.stringify({ fakten: facts, hinweise: hints.map((h) => h.text) }) }],
-    });
-    const parsed = response.stop_reason !== "refusal" ? response.parsed_output : null;
-    if (parsed && parsed.feedback.trim()) {
-      update = {
-        status: "ok",
-        feedback: parsed.feedback.trim().slice(0, 900),
-        actions: JSON.stringify(parsed.actions.map((a) => a.trim().slice(0, 200)).filter(Boolean).slice(0, 2)),
-      };
-    }
-  } catch (error) {
-    if (error instanceof Anthropic.APIError) {
-      console.error(`[ai] Wochenrückblick fehlgeschlagen (${error.status ?? "Verbindung"}): ${error.message}`);
-    } else {
-      console.error("[ai] Wochenrückblick fehlgeschlagen:", error);
-    }
+  const parsed = await askAiStructured(user, {
+    system: SYSTEM,
+    input: { fakten: facts, hinweise: hints.map((h) => h.text) },
+    schema: Answer,
+    label: "Wochenrückblick",
+  });
+  if (parsed && parsed.feedback.trim()) {
+    update = {
+      status: "ok",
+      feedback: parsed.feedback.trim().slice(0, 900),
+      actions: JSON.stringify(parsed.actions.map((a) => a.trim().slice(0, 200)).filter(Boolean).slice(0, 2)),
+    };
   }
   await db
     .update(weeklyReviews)

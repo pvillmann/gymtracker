@@ -13,7 +13,7 @@ ein Wochenrückblick. Ein Container, eine SQLite-Datei, keine Cloud.
 | 🍽️ **Essen** | Mahlzeiten per Foto im Claude-Chat oder von Hand; Eiweiß- und Kalorienziel aus Regeln |
 | ⚖️ **Körper** | Bluetooth-Waage direkt im Browser, Gewichtstrend, Körperfett-Schätzung, Apple-Health-Import |
 | 📈 **Fortschritt** | 1RM-Verlauf, Rekorde, Sätze pro Muskelgruppe, Wochenrückblick |
-| 💬 **Claude** | Eigener MCP-Server („Latzug 20 kg, 12 Wdh.“ wird zum Satz); optional Claude Haiku mit eigenem API-Schlüssel |
+| 💬 **KI & MCP** | Eigener MCP-Server („Latzug 20 kg, 12 Wdh.“ wird zum Satz); optional KI-Vorschläge (Anthropic Claude oder Google Gemini) mit eigenem API-Schlüssel |
 
 Mehr dazu: **[Alle Funktionen](docs/funktionen.md)** ·
 [Claude/MCP](docs/claude-mcp.md) · [Waage & Apple Health](docs/koerper.md) ·

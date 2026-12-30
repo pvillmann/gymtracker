@@ -37,9 +37,13 @@ export const users = sqliteTable(
     accentColor: text("accent_color").notNull().default("blue"),
     /** Wie durchsichtig Kopfleiste und Navigation sind: solid, medium, clear. */
     glass: text("glass").notNull().default("solid"),
-    /** Eigener Anthropic-API-Schlüssel, verschlüsselt (lib/secret-box.ts). */
+    /** Eigener KI-API-Schlüssel, verschlüsselt (lib/secret-box.ts). Historischer Spaltenname. */
     anthropicKeyEnc: text("anthropic_key_enc"),
-    /** Progressionsvorschläge zusätzlich von Claude Haiku. */
+    /** Gewählter KI-Anbieter aus lib/ai-templates.ts ("anthropic" oder "gemini"). */
+    aiProvider: text("ai_provider").notNull().default("anthropic"),
+    /** Gewählte Modell-ID beim jeweiligen KI-Anbieter. */
+    aiModel: text("ai_model").notNull().default("claude-haiku-5-5"),
+    /** Progressionsvorschläge und Wochenrückblick zusätzlich per KI. */
     aiSuggestions: integer("ai_suggestions", { mode: "boolean" }).notNull().default(false),
     /** Für die Körperfett-Schätzung aus dem Widerstand der Waage. */
     heightCm: real("height_cm"),

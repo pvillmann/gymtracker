@@ -202,7 +202,7 @@ Servers.
 GymTracker beim ersten Bedarf `secret.key` neben der Datenbank an (im
 Container also `/data/secret.key`). Sichere ihn mit – getrennt vom
 Datenbank-Backup, sonst ist die Verschlüsselung wertlos. Geht er verloren,
-müssen die Nutzer ihre Anthropic-Schlüssel neu eintragen; sonst fehlt nichts.
+müssen die Nutzer ihre KI-API-Schlüssel neu eintragen; sonst fehlt nichts.
 
 ## Update
 
@@ -273,7 +273,7 @@ Was GymTracker selbst mitbringt:
 - **Rechte:** Trainings, Pläne und Einstellungen sieht nur ihr Besitzer – auch
   kein Administrator. Den Katalog (Übungen, Maschinen, Studios) darf jeder
   bearbeiten; jede Änderung steht im Änderungsprotokoll.
-- **Fremde API-Schlüssel** (Anthropic, pro Konto) liegen AES-256-GCM-
+- **Fremde API-Schlüssel** (Anthropic/Google Gemini, pro Konto) liegen AES-256-GCM-
   verschlüsselt in der Datenbank und werden nie wieder angezeigt, nur die
   letzten vier Zeichen. Eine gestohlene `gym.db` allein reicht nicht – mit
   `secret.key` bzw. `SECRET_KEY` zusammen schon.

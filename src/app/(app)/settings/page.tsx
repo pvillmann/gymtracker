@@ -24,7 +24,7 @@ import { requireUser } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { listApiTokens } from "@/lib/api-tokens";
 import { vapidKeys } from "@/lib/push";
-import { aiEnabled, keyHint } from "@/lib/services/ai-suggestions";
+import { aiEnabled, aiModel, aiProviderKey, keyHint } from "@/lib/services/ai-suggestions";
 import { isAdmin } from "@/lib/groups";
 
 export const metadata: Metadata = { title: "Einstellungen · GymTracker" };
@@ -140,10 +140,15 @@ export default async function SettingsPage() {
       </section>
       <section className="mb-6">
         <h3 className="mb-2 px-1 text-sm font-semibold text-muted">
-          KI-Vorschläge (Claude Haiku)
+          KI-Vorschläge
         </h3>
         <Card>
-          <AiSettings hint={keyHint(user)} enabled={aiEnabled(user)} />
+          <AiSettings
+            provider={aiProviderKey(user)}
+            model={aiModel(user)}
+            hint={keyHint(user)}
+            enabled={aiEnabled(user)}
+          />
         </Card>
       </section>
       </div>
